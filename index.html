@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Roxas Barangay System Prototype</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-dark: #1d4ed8;
+            --background: #f3f4f6;
+            --card-bg: #ffffff;
+            --text-main: #1f2937;
+            --text-muted: #6b7280;
+            --success: #10b981;
+            --danger: #ef4444;
+            --disabled: #d1d5db;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--background);
+            color: var(--text-main);
+            margin: 0;
+            padding: 0;
+        }
+
+        nav {
+            background-color: var(--primary);
+            color: white;
+            padding: 1rem 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        button {
+            cursor: pointer;
+            padding: 0.5rem 1rem;
+            border: none;
+            border-radius: 4px;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+
+        .btn-outline { background: transparent; color: white; border: 1px solid white; }
+        .btn-outline:hover { background: rgba(255,255,255,0.1); }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--primary-dark); }
+        .btn-danger { background: var(--danger); color: white; }
+
+        .container { max-width: 1000px; margin: 2rem auto; padding: 0 1rem; }
+
+        /* Views */
+        .view { display: none; }
+        .view.active { display: block; }
+
+        /* Cards */
+        .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.5rem; }
+        .group-card { background: var(--card-bg); border-radius: 8px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.05); cursor: pointer; }
+        .card-header { color: white; padding: 1.5rem; height: 60px; }
+        .card-body { padding: 1.5rem; }
+
+        /* Events */
+        .event-section { margin-bottom: 2rem; }
+        .event-item {
+            background: white; border-left: 4px solid var(--primary); padding: 1rem; 
+            margin-bottom: 1rem; border-radius: 4px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .event-details { flex-grow: 1; }
+        .event-actions { display: flex; gap: 0.5rem; }
+        .status-badge {
+            display: inline-block; padding: 0.25rem 0.5rem; border-radius: 999px;
+            font-size: 0.7rem; font-weight: bold; color: white; margin-bottom: 0.5rem;
+        }
+
+        .header-actions { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+
+        /* Attendance List */
+        .member-list { background: white; border-radius: 8px; padding: 1rem; }
+        .member-item { padding: 1rem; border-bottom: 1px solid #eee; display: flex; align-items: center; gap: 1rem; }
+        .member-item:last-child { border-bottom: none; }
+        
+        .member-signed-out { color: var(--disabled); }
+        .member-signed-out .avatar { opacity: 0.5; filter: grayscale(100%); }
+        .member-signed-in { color: var(--text-main); font-weight: bold; }
+        
+        .avatar { width: 40px; height: 40px; background: #e5e7eb; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; }
+
+        /* Floating QR Button */
+        #qr-scanner-btn {
+            position: fixed; right: 2rem; bottom: 2rem;
+            background: var(--text-main); color: white;
+            width: 70px; height: 70px; border-radius: 50%;
+            font-size: 2rem; display: none; box-shadow: 0 10px 15px rgba(0,0,0,0.2);
+            z-index: 100;
+        }
+
+        /* Modal */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5); display: none; justify-content: center; align-items: center; z-index: 1000;
+        }
+        .modal { background: white; padding: 2rem; border-radius: 8px; max-width: 400px; width: 100%; text-align: center; }
+        .modal-profile { display: flex; flex-direction: column; align-items: center; gap: 1rem; margin: 1rem 0; }
+        .modal-avatar { width: 80px; height: 80px; background: var(--primary); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 2.5rem; }
+    </style>
+</head>
+<body>
+
+    <nav>
+        <h2 style="margin: 0;">Roxas Barangay System</h2>
+        <button class="btn-outline" onclick="toggleRole()" id="roleToggleBtn">Switch to Staff View</button>
+    </nav>
+
+    <!-- Floating QR Scanner Button -->
+    <button id="qr-scanner-btn" onclick="openScanner()" title="Scan QR Code">📷</button>
+
+    <div class="container">
+        <!-- ================= RESIDENT VIEWS ================= -->
+        <div id="resident-dashboard" class="view active">
+            <h2>My Memberships</h2>
+            <div class="card-grid" id="res-membership-cards"></div>
+        </div>
+
+        <div id="resident-group" class="view">
+            <div class="header-actions">
+                <h2 id="res-group-title">Group</h2>
+                <button class="btn-primary" onclick="showView('resident-dashboard')">← Back</button>
+            </div>
+            
+            <div class="event-section">
+                <h3 style="color: var(--text-main); border-bottom: 2px solid #eee; padding-bottom: 0.5rem;">Ongoing & Upcoming Events</h3>
+                <div id="res-ongoing-events"></div>
+            </div>
+
+            <div class="event-section">
+                <h3 style="color: var(--danger); border-bottom: 2px solid #eee; padding-bottom: 0.5rem;">Missed Events</h3>
+                <div id="res-missed-events"></div>
+            </div>
+        </div>
+
+        <!-- ================= STAFF VIEWS ================= -->
+        <div id="staff-dashboard" class="view">
+            <h2>Staff Dashboard: Manage Groups</h2>
+            <div class="card-grid" id="staff-membership-cards"></div>
+        </div>
+
+        <div id="staff-group" class="view">
+            <div class="header-actions">
+                <div>
+                    <h2 id="staff-group-title" style="margin:0;">Group</h2>
+                    <p class="text-muted" style="margin:0;">Manage Members: Add resident data to membership below.</p>
+                </div>
+                <div>
+                      <button class="btn-primary" onclick="openAddMemberModal()">+ Add Member</button>
+    <button class="btn-primary" onclick="addDummyEvent()">+ Add Event</button>
+                    <button class="btn-outline" style="color:var(--primary); border-color:var(--primary);" onclick="showView('staff-dashboard')">← Back</button>
+                </div>
+            </div>
+            <div id="staff-events-list"></div>
+        </div>
+
+        <div id="staff-attendance" class="view">
+            <div class="header-actions">
+                <h2 id="attendance-title">Event Attendance</h2>
+                <button class="btn-primary" onclick="showView('staff-group')">← Back to Events</button>
+            </div>
+            <div class="member-list" id="attendance-list"></div>
+        </div>
+    </div>
+
+    <!-- Scanner Modal -->
+    <div class="modal-overlay" id="qr-modal">
+        <div class="modal">
+            <h2 id="modal-title">QR Scanner Simulator</h2>
+            <p id="modal-desc">Simulate scanning a resident's QR code.</p>
+            
+            <div id="scan-inputs">
+                <button class="btn-primary" onclick="simulateScan(101)">Scan Juan (Member)</button>
+                <button class="btn-primary" onclick="simulateScan(102)">Scan Maria (Member)</button>
+                <button class="btn-outline" style="color:var(--danger); border-color:var(--danger);" onclick="simulateScan(999)">Scan Unknown (Non-Member)</button>
+            </div>
+
+            <div id="scan-result" style="display:none;"></div>
+            
+            <br><br>
+            <button class="btn-outline" style="color:var(--text-muted); border-color:var(--text-muted);" onclick="closeScanner()">Close</button>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="add-member-modal">
+    <div class="modal">
+        <h2>Select Resident</h2>
+        <div id="resident-selection-list"></div>
+
+        <br>
+        <button class="btn-outline" onclick="closeAddMemberModal()">Cancel</button>
+    </div>
+</div>
+
+    <script>
+        // MOCK DATABASE
+        const groups = [
+            { id: 1, name: "Sangguniang Kabataan", color: "#2563eb", role: "Member" },
+            { id: 2, name: "Zone 3 Residents", color: "#10b981", role: "Resident" }
+        ];
+
+        const residents = {
+            101: { name: "Juan Dela Cruz", memberships: [1, 2] },
+            102: { name: "Maria Clara", memberships: [1] },
+            103: { name: "Pedro Penduko", memberships: [2] },
+            999: { name: "Random Person", memberships: [] }
+        };
+
+        // Events database updated with "missed" dummy data
+        let events = {
+            1: [ 
+                { id: 'e1', title: "Youth Leadership Summit", date: "Today", status: "ongoing", attendees: [] },
+                { id: 'e2', title: "SK General Assembly", date: "Tomorrow", status: "ongoing", attendees: [102] },
+                { id: 'e3', title: "Coastal Clean-up Drive", date: "Last Saturday", status: "missed", attendees: [] },
+                { id: 'e4', title: "Anti-Drug Symposium", date: "Last Month", status: "missed", attendees: [] }
+            ],
+            2: [ 
+                { id: 'e5', title: "Monthly Zone Meeting", date: "Friday", status: "ongoing", attendees: [] },
+                { id: 'e6', title: "Relief Goods Distribution", date: "2 Weeks Ago", status: "missed", attendees: [] }
+            ]
+        };
+
+        // State variables
+        let currentRole = 'resident';
+        let currentGroupId = null;
+        let currentEventId = null;
+
+        function init() { renderDashboards(); }
+
+        function toggleRole() {
+            const btn = document.getElementById('roleToggleBtn');
+            const qrBtn = document.getElementById('qr-scanner-btn');
+            currentGroupId = null; currentEventId = null;
+
+            if (currentRole === 'resident') {
+                currentRole = 'staff';
+                btn.innerText = 'Switch to Resident View';
+                qrBtn.style.display = 'none';
+                showView('staff-dashboard');
+            } else {
+                currentRole = 'resident';
+                btn.innerText = 'Switch to Staff View';
+                qrBtn.style.display = 'none';
+                showView('resident-dashboard');
+            }
+        }
+
+        function showView(viewId) {
+            document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
+            document.getElementById(viewId).classList.add('active');
+            
+            const qrBtn = document.getElementById('qr-scanner-btn');
+            qrBtn.style.display = (viewId === 'staff-attendance') ? 'block' : 'none';
+        }
+
+        function openAddMemberModal() {
+    const modal = document.getElementById('add-member-modal');
+    const list = document.getElementById('resident-selection-list');
+    
+    list.innerHTML = '';
+
+    Object.keys(residents).forEach(id => {
+        const user = residents[id];
+
+        // Skip if already a member
+        if (user.memberships.includes(currentGroupId)) return;
+
+        list.innerHTML += `
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <span>${user.name}</span>
+                <button class="btn-primary" onclick="addMemberToGroup(${id})">Add</button>
+            </div>
+        `;
+    });
+
+    modal.style.display = 'flex';
+}
+
+function closeAddMemberModal() {
+    document.getElementById('add-member-modal').style.display = 'none';
+}
+
+function addMemberToGroup(userId) {
+    residents[userId].memberships.push(currentGroupId);
+
+    alert(residents[userId].name + " added to group!");
+
+    closeAddMemberModal();
+
+    // Optional: refresh attendance if needed
+    if (currentEventId) renderAttendanceList();
+}   
+
+        function renderDashboards() {
+            const resContainer = document.getElementById('res-membership-cards');
+            const staffContainer = document.getElementById('staff-membership-cards');
+            resContainer.innerHTML = ''; staffContainer.innerHTML = '';
+
+            groups.forEach(group => {
+                const cardHTML = `
+                    <div class="group-card" onclick="openGroup(${group.id})">
+                        <div class="card-header" style="background-color: ${group.color}">
+                            <h3 style="margin:0">${group.name}</h3>
+                        </div>
+                        <div class="card-body"><p style="margin:0; color:#6b7280;">Open Dashboard</p></div>
+                    </div>`;
+                resContainer.innerHTML += cardHTML;
+                staffContainer.innerHTML += cardHTML;
+            });
+        }
+
+        function openGroup(groupId) {
+            currentGroupId = groupId;
+            const group = groups.find(g => g.id === groupId);
+            
+            if(currentRole === 'resident') {
+                document.getElementById('res-group-title').innerText = group.name;
+                renderResidentEvents(groupId);
+                showView('resident-group');
+            } else {
+                document.getElementById('staff-group-title').innerText = group.name;
+                renderStaffEvents(groupId);
+                showView('staff-group');
+            }
+        }
+
+        // --- RESIDENT LOGIC ---
+        function renderResidentEvents(groupId) {
+            const ongoingContainer = document.getElementById('res-ongoing-events');
+            const missedContainer = document.getElementById('res-missed-events');
+            
+            ongoingContainer.innerHTML = '';
+            missedContainer.innerHTML = '';
+            
+            const groupEvents = events[groupId] || [];
+            
+            groupEvents.forEach(evt => {
+                const isMissed = evt.status === 'missed';
+                const borderColor = isMissed ? 'var(--danger)' : 'var(--primary)';
+                const badgeColor = isMissed ? 'var(--danger)' : 'var(--success)';
+                const badgeText = isMissed ? 'MISSED' : 'ONGOING';
+                
+                const eventHTML = `
+                    <div class="event-item" style="border-left-color: ${borderColor}; ${isMissed ? 'opacity: 0.75;' : ''}">
+                        <div class="event-details">
+                            <span class="status-badge" style="background: ${badgeColor};">${badgeText}</span>
+                            <h4 style="margin: 0 0 0.5rem 0;">${evt.title}</h4>
+                            <p style="margin: 0; font-size: 0.9rem; color: #6b7280;">🗓️ ${evt.date}</p>
+                        </div>
+                    </div>`;
+                    
+                if (isMissed) {
+                    missedContainer.innerHTML += eventHTML;
+                } else {
+                    ongoingContainer.innerHTML += eventHTML;
+                }
+            });
+
+            if(ongoingContainer.innerHTML === '') ongoingContainer.innerHTML = '<p class="text-muted">No upcoming events.</p>';
+            if(missedContainer.innerHTML === '') missedContainer.innerHTML = '<p class="text-muted">No missed events. Good job!</p>';
+        }
+
+        // --- STAFF LOGIC ---
+        function renderStaffEvents(groupId) {
+            const container = document.getElementById('staff-events-list');
+            container.innerHTML = '';
+            const groupEvents = events[groupId] || [];
+            
+            groupEvents.forEach(evt => {
+                const isMissed = evt.status === 'missed';
+                const badgeColor = isMissed ? 'var(--danger)' : 'var(--success)';
+                const badgeText = isMissed ? 'PAST/MISSED' : 'ONGOING';
+
+                container.innerHTML += `
+                    <div class="event-item" style="${isMissed ? 'opacity: 0.75;' : ''}">
+                        <div class="event-details" onclick="openAttendance('${evt.id}')" style="cursor: pointer;">
+                            <span class="status-badge" style="background: ${badgeColor};">${badgeText}</span>
+                            <h4 style="margin: 0 0 0.5rem 0;">${evt.title}</h4>
+                            <p style="margin: 0; font-size: 0.9rem; color: #6b7280;">🗓️ ${evt.date}</p>
+                        </div>
+                        <div class="event-actions">
+                            <button class="btn-primary" onclick="openAttendance('${evt.id}')">View Members</button>
+                            <button class="btn-danger" onclick="removeEvent('${evt.id}')">Remove</button>
+                        </div>
+                    </div>`;
+            });
+        }
+
+        function addDummyEvent() {
+            const newId = 'e' + Math.floor(Math.random() * 1000);
+            events[currentGroupId].push({ id: newId, title: "New Generated Event", date: "Upcoming", status: "ongoing", attendees: [] });
+            renderStaffEvents(currentGroupId);
+        }
+
+        function removeEvent(eventId) {
+            events[currentGroupId] = events[currentGroupId].filter(e => e.id !== eventId);
+            renderStaffEvents(currentGroupId);
+        }
+
+        function openAttendance(eventId) {
+            currentEventId = eventId;
+            const evt = events[currentGroupId].find(e => e.id === eventId);
+            document.getElementById('attendance-title').innerText = `Attendance: ${evt.title}`;
+            renderAttendanceList();
+            showView('staff-attendance');
+        }
+
+        function renderAttendanceList() {
+            const container = document.getElementById('attendance-list');
+            container.innerHTML = '';
+            const evt = events[currentGroupId].find(e => e.id === currentEventId);
+            const groupMembers = Object.keys(residents).filter(id => residents[id].memberships.includes(currentGroupId));
+
+            groupMembers.forEach(userId => {
+                const user = residents[userId];
+                const isSignedOut = !evt.attendees.includes(parseInt(userId));
+                const statusClass = isSignedOut ? 'member-signed-out' : 'member-signed-in';
+                const statusText = isSignedOut ? 'Signed Out (Awaiting Scan)' : '✅ Signed In';
+
+                container.innerHTML += `
+                    <div class="member-item ${statusClass}">
+                        <div class="avatar">👤</div>
+                        <div style="flex-grow: 1;">
+                            <h4 style="margin:0;">${user.name}</h4>
+                            <small>${statusText}</small>
+                        </div>
+                    </div>`;
+            });
+        }
+
+        // --- QR SCANNER LOGIC ---
+        function openScanner() {
+            document.getElementById('qr-modal').style.display = 'flex';
+            document.getElementById('scan-inputs').style.display = 'block';
+            document.getElementById('scan-result').style.display = 'none';
+        }
+
+        function closeScanner() {
+            document.getElementById('qr-modal').style.display = 'none';
+        }
+
+        function simulateScan(userId) {
+            document.getElementById('scan-inputs').style.display = 'none';
+            const resultDiv = document.getElementById('scan-result');
+            resultDiv.style.display = 'block';
+            
+            const user = residents[userId];
+            const isMember = user.memberships.includes(currentGroupId);
+
+            if (isMember) {
+                const evt = events[currentGroupId].find(e => e.id === currentEventId);
+                if(!evt.attendees.includes(userId)) {
+                    evt.attendees.push(userId);
+                }
+
+                resultDiv.innerHTML = `
+                    <div class="modal-profile">
+                        <div class="modal-avatar">👤</div>
+                        <h3 style="margin:0;">${user.name}</h3>
+                        <p style="color: var(--success); font-weight: bold;">✅ Access Granted & Attendance Recorded</p>
+                    </div>`;
+                renderAttendanceList();
+            } else {
+                resultDiv.innerHTML = `
+                    <div class="modal-profile">
+                        <div class="modal-avatar" style="background: var(--danger);">✖</div>
+                        <h3 style="margin:0;">${user.name}</h3>
+                        <p style="color: var(--danger); font-weight: bold;">❌ Denied: Not registered to this group.</p>
+                    </div>`;
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>
